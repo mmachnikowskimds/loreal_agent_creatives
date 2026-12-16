@@ -1,0 +1,83 @@
+---
+version: 2
+models:
+  - name: custom_dim_creatives_mapping
+    description: >
+      Bridge between the L'Oreal delivery fact and the creatives stored in GCS
+      by the Herkules sync Cloud Run job.
+      One row per entity_hierarchy_id found in custom_fct_multi_platform_ads.
+      Power BI: custom_fct_multi_platform_ads *:1 custom_dim_creatives_mapping
+      (entity_hierarchy_id) *:1 creatives_storage_manifest (creatives_join_key).
+      Path: fact entity_hierarchy_id -> media_plan_join_key ->
+      custom_dim_media-plans-bridge.item_index -> custom_rpt_media-plans.herkules_id.
+      creatives_join_key = mediaplan_code|standardized_platform|
+      standardized_touchpoint_funnel|herkules_creative_name, all lowercase,
+      built with the same rules as the Cloud Run manifest
+      (herkules_creative_naming_rules.md, 'fact' table instructions).
+      The key is NULL when any part is missing or when one entity_hierarchy_id
+      resolves to more than one distinct key (several media plan codes).
+    config:
+      enabled: true
+      tags: ["custom", "analytics", "creatives"]
+    columns:
+      - name: entity_hierarchy_id
+        data_type: string
+        description: >
+          Entity hierarchy key from custom_fct_multi_platform_ads
+          (YouTube DV360 uses the corrected video-level ID).
+        data_tests:
+          - unique
+          - not_null
+      - name: creatives_join_key
+        data_type: string
+        description: >
+          mediaplan_code|standardized_platform|standardized_touchpoint_funnel|herkules_creative_name.
+          mediaplan_code: custom_rpt_media-plans.herkules_id, lowercased, '_' -> '-'
+          (2026_PL_505 -> 2026-pl-505).
+          standardized_platform: Herkules placement name - meta, tiktok, youtube,
+          pinterest, snapchat; CM360/DV360/Google Ads rows matching the YouTube
+          pattern -> youtube; other rows -> blix/ceneo/gazetkowo/wp/strava by
+          creative-name prefix, otherwise 'other'.
+          standardized_touchpoint_funnel: youtube -> awareness-consideration;
+          contains conversion/cve/cva -> conversion; consideration -> consideration;
+          awareness -> awareness; otherwise 'other'.
+          Meta consideration is split using campaign_name:
+          'con-retailer' funnel field or 'linkcli' objective -> consideration-partner;
+          'con' funnel field or 'lpviews' objective -> consideration-bs;
+          otherwise consideration.
+          NULL when unresolved or ambiguous.
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "creatives_join_key = LOWER(creatives_join_key)"
+              config:
+                where: "creatives_join_key IS NOT NULL"
+                severity: warn
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "ARRAY_LENGTH(SPLIT(creatives_join_key, '|')) = 4"
+              config:
+                where: "creatives_join_key IS NOT NULL"
+                severity: warn
+      - name: herkules_creative_label
+        data_type: string
+        description: >
+          Display version of herkules_creative_name with the creative length
+          appended (herkules_creative_naming_rules.md §5).
+          META influencer and TIKTOK (standard and influencer): name || '_' || length band
+          found anywhere in the creative name (6s-or-less, 7s-15s, 16s-30s, more-than-30s;
+          typo 16-30s -> 16s-30s), e.g. in-feed1_7s-15s, katchojnacka_more-than-30s.
+          YOUTUBE (standard and influencer): name || '_' || duration in seconds, taken
+          from the 4th underscore field when it is 1-3 digits, otherwise from the number
+          right after the format keyword in the first segment, e.g. bumper1_6s, skip2_15s.
+          META standard, PINTEREST, SNAPCHAT, OTHER: equal to herkules_creative_name.
+          NULL when herkules_creative_name is NULL; equal to the name (no trailing '_')
+          when no length is found. Kept even when creatives_join_key is NULL.
+          Not part of the join key.
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "herkules_creative_label = LOWER(herkules_creative_label) AND herkules_creative_label != ''"
+              config:
+                where: "herkules_creative_label IS NOT NULL"
+                severity: warn
