@@ -10,7 +10,7 @@
 }}
 -- =====================================================
 -- custom_dim_creatives_mapping
--- One row per entity_hierarchy_id.
+-- One row per entity_hierarchy_id with a resolved creatives_join_key.
 -- PBI: fact *:1 custom_dim_creatives_mapping *:1 creatives_storage_manifest
 -- Join key built exactly like the Cloud Run job:
 --   mediaplan_code|standardized_placement|standardized_phase|herkules_creative_name
@@ -411,7 +411,7 @@ keyed AS (
 -- 10. ONE ROW PER entity_hierarchy_id
 -- Keep the key only when it is unambiguous; otherwise NULL.
 -- The label depends only on the entity hierarchy row, so it is
--- the same on every joined row and is kept even when the key is NULL.
+-- the same on every joined row.
 -- =====================================================
 final AS (
     SELECT
@@ -424,8 +424,14 @@ final AS (
     FROM keyed
     GROUP BY entity_hierarchy_id
 )
+-- =====================================================
+-- 11. OUTPUT - only rows with a resolved key
+-- Unresolved or ambiguous keys have no use in reporting, and
+-- NULLs in a relationship key column cause issues in Power BI.
+-- =====================================================
 SELECT
     entity_hierarchy_id,
     creatives_join_key,
     herkules_creative_label
 FROM final
+WHERE creatives_join_key IS NOT NULL
