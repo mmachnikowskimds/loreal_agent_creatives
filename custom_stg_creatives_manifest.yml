@@ -1,0 +1,52 @@
+---
+version: 2
+sources:
+  - name: raw_custom_creatives_manifest
+    database: prj-cgh-mp-pl-cgh-dev
+    schema: "bq_cgh_mp_{{ var('subunit') }}_source"
+    config:
+      enabled: true
+    tables:
+      - name: raw_custom_creatives_manifest
+        description: >
+          Raw creatives storage manifest ingested through Adverity from
+          groupm-poland-gds-reports.loreal_analytics.creatives_storage_manifest,
+          written by the Herkules sync Cloud Run job.
+        config:
+          tags: [custom]
+models:
+  - name: custom_stg_creatives_manifest
+    description: >
+      Creatives storage manifest staging. One row per creative stored in GCS by the
+      Herkules sync job. Typecasts all columns to STRING and loaded_at to DATE.
+      No filtering, deduplication or aggregation.
+    config:
+      enabled: true
+    columns:
+      - name: creatives_join_key
+        data_type: string
+        description: >
+          mediaplan_code|standardized_placement|standardized_phase|herkules_creative_name,
+          all lowercase. Joins to custom_dim_creatives_mapping.creatives_join_key.
+        data_tests:
+          - unique:
+              config:
+                severity: warn
+          - not_null:
+              config:
+                severity: warn
+      - name: download_url
+        data_type: string
+        description: "Herkules API asset URL the file was downloaded from."
+      - name: target_file_name
+        data_type: string
+        description: "Stored file name: herkules_creative_name plus file extension."
+      - name: gcs_url
+        data_type: string
+        description: "Public storage.googleapis.com URL of the stored file."
+      - name: sharepoint_url
+        data_type: string
+        description: "Expected SharePoint URL following the same folder pattern (files are not written to SharePoint yet)."
+      - name: loaded_at
+        data_type: date
+        description: "Date the manifest was written by the job."

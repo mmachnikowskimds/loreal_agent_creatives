@@ -1,0 +1,37 @@
+---
+version: 2
+models:
+  - name: custom_rpt_creatives_manifest
+    description: >
+      Analytics report table for creatives stored in GCS by the Herkules sync job.
+      Inherits all columns and granularity from custom_stg_creatives_manifest
+      without changes. One row per creatives_join_key.
+      Power BI: custom_dim_creatives_mapping *:1 custom_rpt_creatives_manifest
+      (creatives_join_key).
+    config:
+      enabled: true
+      tags: ["custom", "analytics", "creatives"]
+    columns:
+      - name: creatives_join_key
+        data_type: string
+        description: >
+          mediaplan_code|standardized_placement|standardized_phase|herkules_creative_name,
+          all lowercase. Must be unique for the Power BI *:1 relationship.
+        data_tests:
+          - unique
+          - not_null
+      - name: download_url
+        data_type: string
+        description: "Herkules API asset URL the file was downloaded from."
+      - name: target_file_name
+        data_type: string
+        description: "Stored file name: herkules_creative_name plus file extension."
+      - name: gcs_url
+        data_type: string
+        description: "Public storage.googleapis.com URL of the stored file."
+      - name: sharepoint_url
+        data_type: string
+        description: "Expected SharePoint URL following the same folder pattern (files are not written to SharePoint yet)."
+      - name: loaded_at
+        data_type: date
+        description: "Date the manifest was written by the job. Inherited from STAGING."
